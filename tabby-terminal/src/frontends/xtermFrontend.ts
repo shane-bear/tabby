@@ -18,7 +18,7 @@ import { ImageAddon } from '@xterm/addon-image'
 import { BaseTerminalProfile } from '../api/interfaces'
 import { getXtermBackgroundColor } from '../helpers'
 import { generatePalette } from '../generatePalette'
-import { disposeWebglAddon } from './webglAddon'
+import { disposeWebglAddon, syncWebglAtlas } from './webglAddon'
 import { reuseRepaintedLinks } from './oscLinks'
 import './xterm.css'
 
@@ -894,6 +894,7 @@ export class XTermFrontend extends Frontend {
         // backgrounded app, too many live contexts).
         addon.onContextLoss(() => this.onWebGLContextLoss())
         this.xterm.loadAddon(addon)
+        syncWebglAtlas(addon)
         this.webGLAddon = addon
     }
 
