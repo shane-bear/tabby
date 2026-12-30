@@ -508,9 +508,11 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
         const position = parent.children.indexOf(tab)
         parent.children[position] = newTab
         tab.removeFromContainer()
+        this.viewRefs.delete(tab)
         this.attachTabView(newTab)
         tab.parent = null
         newTab.parent = this
+        newTab.emitVisibility(this.visibility.value)
         this.clearProgressFrom(tab)
         this.recoveryStateChangedHint.next()
         this.onAfterTabAdded(newTab)

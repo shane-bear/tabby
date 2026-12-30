@@ -311,9 +311,13 @@ export class XTermFrontend extends Frontend {
                     const savedPinned = this.pinnedToBottom
                     const savedViewportY = this.xterm.buffer.active.viewportY
 
+                    const { cols, rows } = this.xterm
                     this.fitAddon.fit()
                     // xterm only re-syncs the scroll area when cols/rows change, not cell size
                     this.xtermCore._viewport?.queueSync()
+                    if (cols === this.xterm.cols && rows === this.xterm.rows) {
+                        return
+                    }
 
                     if (savedPinned) {
                         this.xtermCore._scrollToBottom()
@@ -351,14 +355,14 @@ export class XTermFrontend extends Frontend {
         const runResize = () => {
             this.resizeAnimationFrame = undefined
             this.resizePending = false
-            if (!this.isAttachActive()) {
+            if (!this.isAttachActive() || !this.enableResizing) {
                 return
             }
             lastResize = Date.now()
             doResize()
         }
         this.resizeHandler = () => {
-            if (this.resizePending) {
+            if (this.resizePending || !this.enableResizing) {
                 return
             }
             this.resizePending = true
@@ -878,7 +882,9 @@ export class XTermFrontend extends Frontend {
             // losses shouldn't count against a future recovery — reset the budget
             // to avoid permanently downgrading the pane to the DOM renderer.
             this.rendererRecoveryAttempts = 0
-            this.redraw()
+            // A WebGL handleResize recreates the drawing buffer even at the same size.
+            this.resizeHandler()
+            this.xterm.refresh(0, this.xterm.rows - 1)
         }
     }
 
