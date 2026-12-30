@@ -19,6 +19,7 @@ import { BaseTerminalProfile } from '../api/interfaces'
 import { getXtermBackgroundColor } from '../helpers'
 import { generatePalette } from '../generatePalette'
 import { disposeWebglAddon } from './webglAddon'
+import { reuseRepaintedLinks } from './oscLinks'
 import './xterm.css'
 
 const COLOR_NAMES = [
@@ -159,6 +160,7 @@ export class XTermFrontend extends Frontend {
                     : getWindows10Build(),
             } : undefined,
         })
+        reuseRepaintedLinks(this.xterm)
         this.flowControl = new FlowControl(this.xterm)
         this.xtermCore = this.xterm['_core']
 
