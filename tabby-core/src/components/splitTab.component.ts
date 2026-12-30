@@ -288,7 +288,11 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
         })
 
         this.focused$.subscribe(() => {
-            this.getAllTabs().forEach(x => x.emitFocused())
+            for (const tab of this.getAllTabs()) {
+                if (tab !== this.focusedTab) {
+                    tab.emitFocused()
+                }
+            }
             if (this.focusedTab) {
                 this.focus(this.focusedTab)
             } else {
@@ -359,6 +363,7 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
     }
 
     focus (tab: BaseTabComponent): void {
+        const paneChanged = this.focusedTab !== tab
         this.focusedTab = tab
         for (const x of this.getAllTabs()) {
             if (x !== tab) {
@@ -368,8 +373,10 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
         tab.emitFocused()
         this.focusChanged.next(tab)
 
-        if (this.maximizedTab !== tab) {
+        if (this.maximizedTab && this.maximizedTab !== tab) {
             this.maximizedTab = null
+        } else if (!paneChanged) {
+            return
         }
         this.layout()
     }
@@ -508,9 +515,11 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
         const position = parent.children.indexOf(tab)
         parent.children[position] = newTab
         tab.removeFromContainer()
+        this.viewRefs.delete(tab)
         this.attachTabView(newTab)
         tab.parent = null
         newTab.parent = this
+        newTab.emitVisibility(this.visibility.value)
         this.clearProgressFrom(tab)
         this.recoveryStateChangedHint.next()
         this.onAfterTabAdded(newTab)

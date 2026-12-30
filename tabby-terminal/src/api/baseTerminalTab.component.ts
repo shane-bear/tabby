@@ -6,6 +6,7 @@ import { trigger, transition, style, animate, AnimationTriggerMetadata } from '@
 import { AppService, ConfigService, BaseTabComponent, HostAppService, HotkeysService, NotificationsService, Platform, LogService, Logger, SplitTabComponent, SubscriptionContainer, MenuItemOptions, PlatformService, HostWindowService, ResettableTimeout, TranslateService, ThemesService, FullyDefined, CommandLocation, CommandService } from 'tabby-core'
 
 import { BaseSession } from '../session'
+import { TerminalWriteQueue } from '../terminalWriteQueue'
 import { TerminalNotification } from '../middleware/oscProcessing'
 
 /** Progress reported via OSC 9;4 is removed if the program doesn't update it for this long */
@@ -171,7 +172,7 @@ export class BaseTerminalTabComponent<P extends BaseTerminalProfile> extends Bas
         this.revealToolbar = false
     }, 1000)
 
-    private frontendWriteLock = Promise.resolve()
+    private writeQueue = new TerminalWriteQueue(data => this.withSpinnerPaused(() => this.frontend && this.writeRaw(data)))
 
     get input$ (): Observable<Buffer> {
         if (!this.frontend) {
@@ -446,17 +447,7 @@ export class BaseTerminalTabComponent<P extends BaseTerminalProfile> extends Bas
     /**
      * Feeds input into the terminal frontend
      */
-    async write (data: string): Promise<void> {
-        this.frontendWriteLock = this.frontendWriteLock.then(() =>
-            this.withSpinnerPaused(() => this.writeRaw(data)))
-        await this.frontendWriteLock
-    }
-
-    protected async writeRaw (data: string): Promise<void> {
-        if (!this.frontend) {
-            throw new Error('Frontend not ready')
-        }
-
+    write (data: string): Promise<void> {
         if (this.config.store.terminal.detectProgress && Date.now() - this.progressReportedAt > REPORTED_PROGRESS_TIMEOUT) {
             const percentageMatch = /(^|[^\d])(\d+(\.\d+)?)%([^\d]|$)/.exec(data)
             if (!this.alternateScreenActive && percentageMatch) {
@@ -469,6 +460,13 @@ export class BaseTerminalTabComponent<P extends BaseTerminalProfile> extends Bas
             }
         }
 
+        return this.writeQueue.enqueue(data)
+    }
+
+    protected async writeRaw (data: string): Promise<void> {
+        if (!this.frontend) {
+            throw new Error('Frontend not ready')
+        }
         await this.frontend.write(data)
     }
 
@@ -666,10 +664,10 @@ export class BaseTerminalTabComponent<P extends BaseTerminalProfile> extends Bas
             }
         }))
 
-        this.termContainerSubscriptions.subscribe(this.focused$, () => this.frontend && (this.frontend.enableResizing = true))
-        this.termContainerSubscriptions.subscribe(this.blurred$, () => this.frontend && (this.frontend.enableResizing = false))
-
         const frontend = this.frontend
+        this.termContainerSubscriptions.subscribe(this.visibility$, visible => {
+            frontend.enableResizing = visible
+        })
         this.termContainerSubscriptions.subscribe(frontend.mouseEvent$, event => {
             if (event.type === 'mousedown') {
                 if (event.which === 1) {
@@ -779,7 +777,6 @@ export class BaseTerminalTabComponent<P extends BaseTerminalProfile> extends Bas
             throw new Error('Session not set')
         }
 
-        // this.session.output$.bufferTime(10).subscribe((datas) => {
         this.attachSessionHandler(this.session.output$, data => {
             if (this.enablePassthrough) {
                 this.output.next(data)
