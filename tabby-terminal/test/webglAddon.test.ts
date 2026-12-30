@@ -2,7 +2,43 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { describe, it } from 'node:test'
-import { disposeWebglAddon } from '../src/frontends/webglAddon.ts'
+import { disposeWebglAddon, syncWebglAtlas } from '../src/frontends/webglAddon.ts'
+
+it('rebinds moved atlas pages before drawing, including in other terminals sharing the atlas', () => {
+    const atlas = { _requestClearModel: false }
+    const listeners: (() => void)[] = []
+    const makeRenderer = () => {
+        const calls: string[] = []
+        const renderer = {
+            _charAtlas: atlas,
+            _terminal: { rows: 30 },
+            _glyphRenderer: { value: { setAtlas: (a: typeof atlas) => {
+                assert.equal(a, atlas)
+                calls.push('upload')
+            } } },
+            _clearModel: () => calls.push('clear'),
+            _updateModel: (start: number, end: number) => {
+                calls.push(`${start}-${end}`)
+                if (start === 7) {
+                    for (let i = 0; i < 4; i++) {
+                        listeners.forEach(notify => notify())
+                    }
+                    atlas._requestClearModel = true
+                }
+            },
+        }
+        syncWebglAtlas({ _renderer: renderer, onRemoveTextureAtlasCanvas: fn => listeners.push(fn) } as any)
+        return { calls, update: renderer._updateModel }
+    }
+    const first = makeRenderer()
+    const second = makeRenderer()
+    first.update(7, 8)
+    assert.deepEqual(first.calls, ['7-8', 'upload', 'clear', '0-29'])
+    assert.equal(atlas._requestClearModel, false)
+    second.update(1, 1)
+    second.update(2, 2)
+    assert.deepEqual(second.calls, ['upload', 'clear', '0-29', '2-2'])
+})
 
 function fakeAddon (calls: string[], renderer: unknown = {
     _cursorBlinkStateManager: { dispose: () => calls.push('blink manager') },
